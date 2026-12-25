@@ -52,12 +52,14 @@
       <span class="detail-head-id" id="dHeadId"></span>
     </div>
     <div id="dBody">
-      <div class="detail-img">
-        <img id="dImg" alt="商品圖片">
-        <div class="ph big" id="dPh"></div>
-        <div class="img-badge" id="dBadge" hidden>載入大圖中…</div>
+      <!-- 圖片：左右滑動；主圖先讀，副圖在背景依序讀 -->
+      <div class="gallery">
+        <div class="slides" id="dSlides"></div>
+        <button type="button" class="g-nav prev" id="dPrev" aria-label="上一張">‹</button>
+        <button type="button" class="g-nav next" id="dNext" aria-label="下一張">›</button>
+        <div class="g-count" id="dCount" hidden></div>
       </div>
-      <div class="thumbs" id="dThumbs"></div>
+      <div class="g-dots" id="dDots"></div>
       <div class="detail-status" id="dStatus" hidden></div>
       <div class="detail-info">
         <div class="detail-name" id="dName"></div>

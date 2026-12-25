@@ -17,7 +17,8 @@ const state = {
   rendered: 0,
   savedScroll: 0,
   current: null,       // 詳情頁目前的商品
-  imgToken: 0          // 換圖時丟棄舊的大圖請求
+  imgToken: 0,         // 換商品或離開詳情時丟棄舊的大圖請求
+  viaLink: false       // 直接打開 ?item= 連結（客服從購買內容點進來）
 };
 const imgCache = {};
 
@@ -240,11 +241,14 @@ function makeCard(p) {
 function openFromList(p) {
   state.savedScroll = window.scrollY;
   history.pushState({ v: 'detail' }, '', '?item=' + encodeURIComponent(p.id));
-  openDetail(p);
+  openDetail(p, false);
 }
 
-function openDetail(p) {
+// viaLink：直接打開 ?item= 連結（客服點購買內容裡的連結）→ 不顯示購買區，改列各尺碼庫存供核對
+function openDetail(p, viaLink) {
   state.current = p;
+  state.viaLink = !!viaLink;
+  $('backBtn').textContent = viaLink ? '← 看全部商品' : '← 返回';
   $('dBody').hidden = false;
   $('dMissing').hidden = true;
   $('dHeadId').textContent = p.id;
@@ -255,7 +259,7 @@ function openDetail(p) {
   $('dCat').textContent = [p.mainName, p.subName].filter(Boolean).join(' / ');
   $('dDesc').textContent = p.desc;
 
-  const canBuy = p.listed && p.stock > 0;
+  const canBuy = !viaLink && p.listed && p.stock > 0;
   const status = !p.listed ? '此商品已下架' : p.stock <= 0 ? '此商品已售完' : '';
   $('dStatus').textContent = status;
   $('dStatus').hidden = !status;
@@ -282,43 +286,104 @@ function drawStockList(p, visible) {
   }).join('');
 }
 
-// 圖片：先放縮圖，再讀大圖；有副圖時下方可切換
+// ===== 圖片：左右滑動＋分批載入 =====
+// 第 1 張先放縮圖、同時讀主圖；主圖讀完再依序讀副圖（一次一張，不搶網路）
+// 客人先滑到哪一張，下一個就優先讀那一張；讀過的存在 imgCache，同次瀏覽不再讀
+
+let gal = { ids: [], cur: 0, busy: false, failed: {}, token: 0 };
+
 function drawImages(p) {
   const ids = [p.img].concat(p.imgs || []).filter(Boolean);
-  const thumbs = $('dThumbs');
-  thumbs.innerHTML = ids.length > 1 ? ids.map(function (id, i) {
-    return '<button type="button" data-i="' + i + '"' + (i === 0 ? ' class="on"' : '') + '>' + (i + 1) + '</button>';
+  const n = Math.max(ids.length, 1);
+  const slides = $('dSlides');
+  slides.innerHTML = (ids.length ? ids : ['']).map(function (id, i) {
+    const ph = i === 0 ? placeholder(p, 'big') : '<span class="ph big blank"></span>';
+    return '<div class="slide"><img alt="' + esc(p.name) + ' 圖' + (i + 1) + '" hidden>' + ph +
+      '<div class="img-badge" hidden>' + (i === 0 ? '主圖' : '圖 ' + (i + 1) + ' ') + '載入中…</div></div>';
+  }).join('');
+  slides.scrollLeft = 0;
+  document.querySelector('.gallery').classList.toggle('multi', n > 1);
+  $('dDots').innerHTML = n > 1 ? ids.map(function (id, i) {
+    return '<button type="button" data-i="' + i + '" aria-label="第 ' + (i + 1) + ' 張"></button>';
   }).join('') : '';
-  thumbs.onclick = function (e) {
-    const b = e.target.closest('button');
-    if (!b) return;
-    thumbs.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
-    loadImage(ids[Number(b.dataset.i)], Number(b.dataset.i) === 0 ? p.thumb : '');
-  };
-  $('dPh').outerHTML = placeholder(p, 'big').replace('<span', '<div id="dPh"').replace(/<\/span>$/, '</div>');
-  loadImage(ids[0] || '', p.thumb);
+  $('dCount').hidden = n < 2;
+
+  gal = { ids: ids, cur: 0, busy: false, failed: {}, token: ++state.imgToken };
+  ids.forEach(function (id, i) {
+    if (imgCache[id]) setSlide(i, imgCache[id], false);
+    else if (i === 0 && p.thumb) setSlide(0, p.thumb, true);
+    else setSlide(i, '', true);
+  });
+  if (!ids.length) setSlide(0, p.thumb || '', false);
+  markCurrent();
+  pump();
 }
 
-function loadImage(fileId, thumb) {
-  const img = $('dImg'), ph = $('dPh'), badge = $('dBadge');
-  const token = ++state.imgToken;
-  const showSrc = function (src) {
-    img.hidden = !src;
-    ph.hidden = !!src;
-    if (src) img.src = src;
-  };
-  showSrc(imgCache[fileId] || thumb || '');
-  badge.hidden = true;
-  if (!fileId || imgCache[fileId]) return;
-  badge.hidden = false;
-  api({ action: 'image', id: fileId })
+// 某一張的畫面：src 有值就顯示圖片；loading＝是否顯示「載入中」
+function setSlide(i, src, loading) {
+  const sl = $('dSlides').children[i];
+  if (!sl) return;
+  const img = sl.querySelector('img'), ph = sl.querySelector('.ph');
+  if (src) img.src = src;
+  img.hidden = !src;
+  ph.hidden = !!src;
+  sl.querySelector('.img-badge').hidden = !loading;
+}
+
+// 讀下一張：優先目前這張，其次依順序
+function pump() {
+  if (gal.busy || gal.token !== state.imgToken) return;
+  const need = function (i) { return gal.ids[i] && !imgCache[gal.ids[i]] && (gal.failed[i] || 0) < 2; };   // 失敗自動再試一次
+  let i = need(gal.cur) ? gal.cur : gal.ids.findIndex(function (id, k) { return need(k); });
+  if (i < 0) return;
+  const id = gal.ids[i], token = gal.token;
+  gal.busy = true;
+  api({ action: 'image', id: id })
     .then(function (res) {
       if (token !== state.imgToken) return;
-      if (res && res.img) { imgCache[fileId] = res.img; showSrc(res.img); }
+      if (res && res.img) { imgCache[id] = res.img; setSlide(i, res.img, false); }
+      else throw new Error('no image');
     })
-    .catch(function () {})
-    .then(function () { if (token === state.imgToken) badge.hidden = true; });
+    .catch(function () {
+      if (token !== state.imgToken) return;
+      gal.failed[i] = (gal.failed[i] || 0) + 1;
+      const sl = $('dSlides').children[i];
+      if (sl && gal.failed[i] >= 2) sl.querySelector('.img-badge').hidden = true;   // 兩次都讀不到：主圖保留縮圖，副圖留空
+    })
+    .then(function () {
+      if (token !== state.imgToken) return;
+      gal.busy = false;
+      pump();
+    });
 }
+
+function markCurrent() {
+  const n = $('dSlides').children.length;
+  $('dDots').querySelectorAll('button').forEach(function (b, i) { b.classList.toggle('on', i === gal.cur); });
+  $('dCount').textContent = (gal.cur + 1) + ' / ' + n;
+  $('dPrev').disabled = gal.cur <= 0;
+  $('dNext').disabled = gal.cur >= n - 1;
+}
+
+function goSlide(i) {
+  const slides = $('dSlides');
+  slides.scrollTo({ left: i * slides.clientWidth, behavior: 'smooth' });
+}
+
+$('dSlides').addEventListener('scroll', function () {
+  const slides = $('dSlides');
+  const i = Math.round(slides.scrollLeft / (slides.clientWidth || 1));
+  if (i === gal.cur) return;
+  gal.cur = i;
+  markCurrent();
+  pump();
+}, { passive: true });
+$('dDots').onclick = function (e) {
+  const b = e.target.closest('button');
+  if (b) goSlide(Number(b.dataset.i));
+};
+$('dPrev').onclick = function () { goSlide(gal.cur - 1); };
+$('dNext').onclick = function () { goSlide(gal.cur + 1); };
 
 // 回到列表
 function goList() {
@@ -348,7 +413,7 @@ function openFromLink(id) {
       if (!data.ok) throw new Error(data.error || '讀取失敗');
       if (data.contact) state.contact = data.contact;
       if (!data.found) return showMissing('找不到商品 ' + id + '，可能已移除');
-      openDetail(data.product);
+      openDetail(data.product, true);
     })
     .catch(function (err) {
       console.error(err);
@@ -407,7 +472,7 @@ window.addEventListener('popstate', function () {
   const id = new URLSearchParams(location.search).get('item');
   if (!id) return goList();
   const p = state.products.find(function (x) { return x.id === id; });
-  if (p) openDetail(p); else openFromLink(id);
+  if (p) openDetail(p, false); else openFromLink(id);
 });
 
 function start() {
