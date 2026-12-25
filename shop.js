@@ -143,7 +143,11 @@ function catName(code) {
   return c ? c.name : code;
 }
 
+// 按尺碼找只看童裝：主類別「其他」（鞋、配件、帽子…）不列入（2026-12-26）
+function isClothes(p) { return p.mainName !== '其他'; }
+
 function match(p, f) {
+  if (f.size && !isClothes(p)) return false;
   if (f.size && !p.variants.some(function (v) { return v.size === f.size && v.qty > 0; })) return false;
   if (f.genders.length && f.genders.indexOf(p.gender) === -1 && p.gender !== '中性') return false;
   if (f.mains.length && f.mains.indexOf(p.main) === -1) return false;
@@ -157,15 +161,9 @@ function subParent(code) {
 }
 function countOf(f) { return state.products.filter(function (p) { return match(p, f); }).length; }
 
-// 尺碼分組：數字小於 40 當鞋號，其餘數字是衣服身高，非數字放「其他」
-function sizeGroups() {
-  const sizes = uniq([].concat.apply([], state.products.map(stockSizes))).sort(sizeCompare);
-  const g = { '衣服': [], '鞋': [], '其他': [] };
-  sizes.forEach(function (s) {
-    const n = Number(s);
-    g[!isFinite(n) ? '其他' : n < 40 ? '鞋' : '衣服'].push(s);
-  });
-  return g;
+// 尺碼按鈕：只列童裝（主類別不是「其他」）有庫存的尺碼，不分組，數字由小到大
+function clothesSizes() {
+  return uniq([].concat.apply([], state.products.filter(isClothes).map(stockSizes))).sort(sizeCompare);
 }
 
 function buildFilters() {
@@ -174,17 +172,13 @@ function buildFilters() {
 }
 
 function drawSizePad() {
-  const g = sizeGroups();
   const f0 = EMPTY_F();
-  $('sizePad').innerHTML = '<div class="size-tip">點尺碼，只看這個尺碼還有貨的商品</div>' +
-    Object.keys(g).filter(function (k) { return g[k].length; }).map(function (k) {
-      return '<div class="size-group"><div class="size-group-t">' + k + '</div><div class="size-btns">' +
-        g[k].map(function (s) {
-          f0.size = s;
-          return '<button type="button" data-size="' + esc(s) + '"' + (state.f.size === s ? ' class="on"' : '') + '>' +
-            esc(s) + '<small>' + countOf(f0) + ' 款</small></button>';
-        }).join('') + '</div></div>';
-    }).join('');
+  $('sizePad').innerHTML = '<div class="size-tip">點尺碼，只看這個尺碼還有貨的童裝</div><div class="size-btns">' +
+    clothesSizes().map(function (s) {
+      f0.size = s;
+      return '<button type="button" data-size="' + esc(s) + '"' + (state.f.size === s ? ' class="on"' : '') + '>' +
+        esc(s) + '<small>' + countOf(f0) + ' 款</small></button>';
+    }).join('') + '</div>';
 }
 
 // 上方分頁、條件列、尺碼按鈕的顯示
