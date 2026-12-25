@@ -10,6 +10,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; font-family: "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
 button, select, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -25,8 +26,9 @@ button { cursor: pointer; }
 /* ── 篩選列（凍結置頂）── */
 .filter-bar { position: sticky; top: 0; z-index: 10; background: var(--bg); padding: 10px 10px 6px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
 .find-tabs { display: grid; grid-template-columns: 0.8fr 1.3fr 1.2fr; gap: 6px; }
-.find-tabs button { height: 46px; border: 2px solid #ddd; border-radius: 12px; background: #fff; font-size: 15px; font-weight: bold; color: #555; }
+.find-tabs button { min-height: 46px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.15; white-space: nowrap; overflow: hidden; min-width: 0; border: 2px solid #ddd; border-radius: 12px; background: #fff; font-size: 15px; font-weight: bold; color: #555; }
 .find-tabs button.hot { border-color: var(--red); color: var(--red); background: var(--red-soft); font-size: 16px; }
+.find-tabs .ico { font-size: 15px; }
 .find-tabs button.on { border-color: var(--red); background: var(--red); color: #fff; }
 .cond { display: flex; align-items: center; gap: 4px; margin-top: 8px; padding: 6px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--red-soft); font-size: 14px; }
 .cond-text { flex: 1; min-width: 0; font-weight: bold; color: var(--red); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
