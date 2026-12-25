@@ -30,18 +30,22 @@
 
   <!-- ── 商品列表 ── -->
   <main id="listView" hidden>
+    <!-- 找商品：全部｜按尺碼找（賣場特色，醒目）｜按分類找 -->
     <div class="filter-bar">
-      <div class="filters">
-        <select id="fSize" aria-label="尺碼"></select>
-        <select id="fGender" aria-label="性別"></select>
-        <select id="fMain" aria-label="主類別"></select>
-        <select id="fSub" aria-label="次類別"></select>
+      <div class="find-tabs" id="findTabs">
+        <button type="button" data-tab="all">全部</button>
+        <button type="button" data-tab="size" class="hot">📏 按尺碼找</button>
+        <button type="button" data-tab="cat">🗂 按分類找</button>
       </div>
-      <div class="filter-count">
-        <span id="countText"></span>
-        <button type="button" class="link-btn" id="clearBtn" hidden>清除條件</button>
+      <div class="cond" id="condBar" hidden>
+        <span class="cond-text" id="condText"></span>
+        <button type="button" class="link-btn" id="condEdit">✏️ 修改</button>
+        <button type="button" class="link-btn" id="clearBtn">✕ 清除</button>
       </div>
+      <div class="filter-count"><span id="countText"></span></div>
     </div>
+    <!-- 按尺碼找：大顆尺碼按鈕（只列有庫存的） -->
+    <div class="size-pad" id="sizePad" hidden></div>
     <div class="product-grid" id="productGrid"></div>
   </main>
 
@@ -80,6 +84,18 @@
       <button class="btn-main" type="button" id="dMissingBtn">看全部商品</button>
     </div>
   </section>
+
+  <!-- 找商品的勾選視窗（從下方跳出）-->
+  <div class="sheet-mask" id="sheetMask" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-head">
+        <div class="sheet-title" id="sheetTitle"></div>
+        <button type="button" class="sheet-x" id="sheetClose" aria-label="關閉">✕</button>
+      </div>
+      <div class="sheet-body" id="sheetBody"></div>
+      <button type="button" class="btn-main sheet-go" id="sheetGo"></button>
+    </div>
+  </div>
 
   <div id="toast" role="status"></div>
 

@@ -129,71 +129,220 @@ function loadList() {
     });
 }
 
-function option(value, text) {
-  return '<option value="' + esc(value) + '">' + esc(text) + '</option>';
+// ===== 找商品：全部｜按尺碼找｜按分類找（2026-12-26）=====
+// 條件 state.f：size 一個尺碼；genders、mains、subs 可複選（空＝全部）
+// 次類別只限制它自己的主類別：勾了「下著＞長褲」，下著只出長褲，其他勾選的主類別不受影響
+
+const EMPTY_F = function () { return { size: '', genders: [], mains: [], subs: [] }; };
+state.tab = 'all';
+state.f = EMPTY_F();
+let sheet = null;   // 勾選視窗：{ mode: 'size'｜'cat', d: 草稿條件 }
+
+function catName(code) {
+  const c = state.categories.find(function (x) { return x.code === code; });
+  return c ? c.name : code;
+}
+
+function match(p, f) {
+  if (f.size && !p.variants.some(function (v) { return v.size === f.size && v.qty > 0; })) return false;
+  if (f.genders.length && f.genders.indexOf(p.gender) === -1 && p.gender !== '中性') return false;
+  if (f.mains.length && f.mains.indexOf(p.main) === -1) return false;
+  const mySubs = f.subs.filter(function (s) { return subParent(s) === p.main; });
+  if (mySubs.length && mySubs.indexOf(p.sub) === -1) return false;
+  return true;
+}
+function subParent(code) {
+  const c = state.categories.find(function (x) { return x.code === code; });
+  return c ? c.parent : '';
+}
+function countOf(f) { return state.products.filter(function (p) { return match(p, f); }).length; }
+
+// 尺碼分組：數字小於 40 當鞋號，其餘數字是衣服身高，非數字放「其他」
+function sizeGroups() {
+  const sizes = uniq([].concat.apply([], state.products.map(stockSizes))).sort(sizeCompare);
+  const g = { '衣服': [], '鞋': [], '其他': [] };
+  sizes.forEach(function (s) {
+    const n = Number(s);
+    g[!isFinite(n) ? '其他' : n < 40 ? '鞋' : '衣服'].push(s);
+  });
+  return g;
 }
 
 function buildFilters() {
-  const ps = state.products;
-  const sizes = uniq([].concat.apply([], ps.map(stockSizes))).sort(sizeCompare);
-  $('fSize').innerHTML = option('', '全部尺碼') + sizes.map(function (s) { return option(s, s); }).join('');
-  $('fGender').innerHTML = option('', '全部性別') + option('男', '男') + option('女', '女');
-  // 只列有商品的類別，避免選了卻一件都沒有
-  const mains = state.categories.filter(function (c) {
-    return c.level === '主' && ps.some(function (p) { return p.main === c.code; });
-  });
-  $('fMain').innerHTML = option('', '全部類別') + mains.map(function (c) { return option(c.code, c.name); }).join('');
-  buildSub();
+  drawSizePad();
+  drawFind();
 }
 
-// 次類別跟著主類別；主類別是「全部」時不能選
-function buildSub() {
-  const main = $('fMain').value;
-  const subs = state.categories.filter(function (c) {
-    return c.level === '次' && c.parent === main && state.products.some(function (p) { return p.sub === c.code; });
-  });
-  $('fSub').innerHTML = option('', main ? '全部次類別' : '次類別') + subs.map(function (c) { return option(c.code, c.name); }).join('');
-  $('fSub').disabled = !main;
+function drawSizePad() {
+  const g = sizeGroups();
+  const f0 = EMPTY_F();
+  $('sizePad').innerHTML = '<div class="size-tip">點尺碼，只看這個尺碼還有貨的商品</div>' +
+    Object.keys(g).filter(function (k) { return g[k].length; }).map(function (k) {
+      return '<div class="size-group"><div class="size-group-t">' + k + '</div><div class="size-btns">' +
+        g[k].map(function (s) {
+          f0.size = s;
+          return '<button type="button" data-size="' + esc(s) + '"' + (state.f.size === s ? ' class="on"' : '') + '>' +
+            esc(s) + '<small>' + countOf(f0) + ' 款</small></button>';
+        }).join('') + '</div></div>';
+    }).join('');
 }
 
-function filterValues() {
-  return { size: $('fSize').value, gender: $('fGender').value, main: $('fMain').value, sub: $('fSub').value };
+// 上方分頁、條件列、尺碼按鈕的顯示
+function drawFind() {
+  document.querySelectorAll('#findTabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === state.tab); });
+  $('sizePad').hidden = state.tab !== 'size';
+  $('sizePad').querySelectorAll('[data-size]').forEach(function (b) { b.classList.toggle('on', b.dataset.size === state.f.size); });
+  const t = condText(state.f);
+  $('condBar').hidden = !t;
+  $('condText').textContent = t;
+}
+
+function condText(f) {
+  const parts = [];
+  if (f.size) parts.push(f.size);
+  if (f.genders.length) parts.push(f.genders.join('、'));
+  const cats = [];
+  f.mains.forEach(function (m) {
+    const subs = f.subs.filter(function (s) { return subParent(s) === m; });
+    cats.push(subs.length ? subs.map(catName).join('、') : catName(m));
+  });
+  if (cats.length) parts.push(cats.join('、'));
+  return parts.join('｜');
 }
 
 function applyFilter() {
-  const f = filterValues();
-  ['fSize', 'fGender', 'fMain', 'fSub'].forEach(function (id) { $(id).classList.toggle('on', !!$(id).value); });
-  const list = state.products.filter(function (p) {
-    if (f.size && !p.variants.some(function (v) { return v.size === f.size && v.qty > 0; })) return false;
-    if (f.gender && p.gender !== f.gender && p.gender !== '中性') return false;
-    if (f.main && p.main !== f.main) return false;
-    if (f.sub && p.sub !== f.sub) return false;
-    return true;
-  });
+  const f = state.f;
+  const list = state.products.filter(function (p) { return match(p, f); });
   // 全部售完的排最後，其餘維持原順序（貨號由新到舊）
   state.filtered = list.filter(function (p) { return p.stock > 0; })
     .concat(list.filter(function (p) { return p.stock <= 0; }));
-  const any = !!(f.size || f.gender || f.main || f.sub);
   $('countText').textContent = '共 ' + state.filtered.length + ' 款';
-  $('clearBtn').hidden = !any;
+  drawFind();
   state.rendered = 0;
   renderBatch();
 }
 
-function clearFilter() {
-  $('fSize').value = '';
-  $('fGender').value = '';
-  $('fMain').value = '';
-  buildSub();
-  applyFilter();
+function hasCond() {
+  const f = state.f;
+  return !!(f.size || f.genders.length || f.mains.length || f.subs.length);
 }
+
+function setTab(tab) {
+  if (tab === 'all') {
+    state.tab = 'all';
+    state.f = EMPTY_F();
+    applyFilter();
+    return;
+  }
+  if (tab === 'size') {
+    // 從分類切過來：清掉分類條件，等客人點尺碼
+    if (state.tab !== 'size') { state.tab = 'size'; state.f = EMPTY_F(); applyFilter(); }
+    window.scrollTo(0, 0);
+    return;
+  }
+  openSheet('cat');
+}
+
+function clearFilter() { setTab('all'); }
+
+// ===== 勾選視窗 =====
+
+function openSheet(mode, size) {
+  const base = (mode === state.tab) ? state.f : EMPTY_F();
+  const d = JSON.parse(JSON.stringify(base));
+  if (mode === 'size') { d.size = size || d.size; d.subs = []; }
+  else d.size = '';
+  sheet = { mode: mode, d: d };
+  drawSheet();
+  $('sheetMask').hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+
+function closeSheet() {
+  sheet = null;
+  $('sheetMask').hidden = true;
+  document.body.style.overflow = '';
+}
+
+function chip(attr, value, text, on, disabled) {
+  return '<button type="button" ' + attr + '="' + esc(value) + '"' + (on ? ' class="on"' : '') + (disabled ? ' disabled' : '') + '>' + esc(text) + '</button>';
+}
+
+function drawSheet() {
+  const d = sheet.d, isSize = sheet.mode === 'size';
+  // 只列有商品的類別；按尺碼找時只看這個尺碼有貨的
+  const pool = state.products.filter(function (p) { return match(p, { size: d.size, genders: [], mains: [], subs: [] }); });
+  const mains = state.categories.filter(function (c) {
+    return c.level === '主' && pool.some(function (p) { return p.main === c.code; });
+  });
+  const n = countOf(d);
+  let h = '';
+  h += '<div class="sheet-lbl">性別 <small>（不選＝全部；中性商品都會出現）</small></div><div class="chips">' +
+    ['男', '女'].map(function (g) { return chip('data-g', g, g, d.genders.indexOf(g) !== -1); }).join('') + '</div>';
+  h += '<div class="sheet-lbl">類別 <small>（可複選，不選＝全部）</small></div><div class="chips">' +
+    mains.map(function (c) { return chip('data-m', c.code, c.name, d.mains.indexOf(c.code) !== -1); }).join('') + '</div>';
+  if (!isSize) {
+    d.mains.forEach(function (m) {
+      const subs = state.categories.filter(function (c) {
+        return c.level === '次' && c.parent === m && pool.some(function (p) { return p.sub === c.code; });
+      });
+      if (!subs.length) return;
+      h += '<div class="sheet-lbl">' + esc(catName(m)) + ' 的次類別 <small>（不選＝全部）</small></div><div class="chips">' +
+        subs.map(function (c) { return chip('data-s', c.code, c.name, d.subs.indexOf(c.code) !== -1); }).join('') + '</div>';
+    });
+  }
+  $('sheetTitle').textContent = isSize ? d.size + ' 有 ' + countOf({ size: d.size, genders: [], mains: [], subs: [] }) + ' 款，要再縮小範圍嗎？' : '按分類找';
+  $('sheetBody').innerHTML = h;
+  const go = $('sheetGo');
+  go.disabled = n === 0;
+  go.textContent = n === 0 ? '沒有符合的商品，請少勾一些' : isSize ? '看 ' + d.size + ' 的商品（' + n + ' 款）' : '搜尋（' + n + ' 款）';
+}
+
+function toggle(list, v) {
+  const i = list.indexOf(v);
+  if (i === -1) list.push(v); else list.splice(i, 1);
+}
+
+$('sheetBody').addEventListener('click', function (e) {
+  const b = e.target.closest('button');
+  if (!b || !sheet) return;
+  const d = sheet.d;
+  if (b.dataset.g) toggle(d.genders, b.dataset.g);
+  else if (b.dataset.m) {
+    toggle(d.mains, b.dataset.m);
+    // 取消主類別時，一併取消它底下的次類別
+    d.subs = d.subs.filter(function (s) { return d.mains.indexOf(subParent(s)) !== -1; });
+  } else if (b.dataset.s) toggle(d.subs, b.dataset.s);
+  else return;
+  drawSheet();
+});
+$('sheetGo').onclick = function () {
+  if (!sheet) return;
+  state.tab = sheet.mode;
+  state.f = sheet.d;
+  closeSheet();
+  applyFilter();
+  window.scrollTo(0, 0);
+};
+$('sheetClose').onclick = closeSheet;
+$('sheetMask').addEventListener('click', function (e) { if (e.target === $('sheetMask')) closeSheet(); });
+
+$('findTabs').addEventListener('click', function (e) {
+  const b = e.target.closest('[data-tab]');
+  if (b) setTab(b.dataset.tab);
+});
+$('sizePad').addEventListener('click', function (e) {
+  const b = e.target.closest('[data-size]');
+  if (b) openSheet('size', b.dataset.size);
+});
+$('condEdit').onclick = function () { openSheet(state.tab === 'size' ? 'size' : 'cat'); };
 
 function renderBatch() {
   const grid = $('productGrid');
   if (state.rendered === 0) {
     grid.innerHTML = '';
     if (!state.filtered.length) {
-      const any = $('clearBtn').hidden === false;
+      const any = hasCond();
       grid.innerHTML = '<div class="empty">' + (any
         ? '找不到符合的商品，試試放寬條件<br><button type="button" class="btn-main" id="emptyClear">清除條件</button>'
         : '目前沒有商品，請稍後再來') + '</div>';
@@ -211,7 +360,7 @@ function renderBatch() {
 }
 
 function makeCard(p) {
-  const size = $('fSize').value;
+  const size = state.f.size;
   const sold = p.stock <= 0;
   const left = size ? p.variants.filter(function (v) { return v.size === size; })
     .reduce(function (s, v) { return s + v.qty; }, 0) : 0;
@@ -453,10 +602,6 @@ window.Shop = {
 
 // ===== 事件與啟動 =====
 
-$('fSize').onchange = applyFilter;
-$('fGender').onchange = applyFilter;
-$('fMain').onchange = function () { buildSub(); applyFilter(); };
-$('fSub').onchange = applyFilter;
 $('clearBtn').onclick = clearFilter;
 $('retryBtn').onclick = start;
 $('backBtn').onclick = backToList;
