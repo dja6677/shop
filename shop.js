@@ -1,0 +1,419 @@
+// 賣場前台：讀資料出口、下拉組合篩選、卡片、詳情、?item= 連結
+// 「我要購買」在 order.js（獨立模組），透過 window.Shop 取用共用工具
+'use strict';
+
+// GAS 唯讀資料出口（正式部署 /exec；部署新版本時網址不變）
+const API_URL = 'https://script.google.com/macros/s/AKfycbyX0rnQJLo3z6S1Di0suEQhWszspkb9aEWbJ47yfb_cvP5MUKo74dl2ERbhWQ_BxZJS/exec';
+// 賣場正式網址：購買內容裡的商品連結一律用這個（本機測試產生的連結也正確）
+const SITE_URL = 'https://dja6677.github.io/shop/';
+const BATCH = 12;   // 卡片分批畫，避免縮圖多時卡住
+
+const state = {
+  products: [],        // 上架中的商品（含售完）
+  categories: [],
+  contact: '',
+  listLoaded: false,
+  filtered: [],
+  rendered: 0,
+  savedScroll: 0,
+  current: null,       // 詳情頁目前的商品
+  imgToken: 0          // 換圖時丟棄舊的大圖請求
+};
+const imgCache = {};
+
+const $ = function (id) { return document.getElementById(id); };
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+function api(params) {
+  return fetch(API_URL + '?' + new URLSearchParams(params))
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+}
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(function () { t.style.display = 'none'; }, 3000);
+}
+
+function itemUrl(id) {
+  return SITE_URL + '?item=' + encodeURIComponent(id);
+}
+
+// 只顯示一個畫面
+function show(view) {
+  ['loadingView', 'errorView', 'maintView', 'listView', 'detailView'].forEach(function (v) {
+    $(v).hidden = v !== view;
+  });
+}
+
+function showMaint(m) {
+  $('maintEta').textContent = m && m.eta ? '預計恢復時間：' + m.eta : '';
+  show('maintView');
+}
+
+// ===== 小工具 =====
+
+// 尺碼比較：數字由小到大，非數字排後面
+function sizeCompare(a, b) {
+  const na = Number(a), nb = Number(b);
+  const ia = a !== '' && isFinite(na), ib = b !== '' && isFinite(nb);
+  if (ia && ib) return na - nb;
+  if (ia) return -1;
+  if (ib) return 1;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function uniq(list) {
+  return list.filter(function (x, i) { return list.indexOf(x) === i; });
+}
+
+// 有庫存的尺碼（由小到大）
+function stockSizes(p) {
+  return uniq(p.variants.filter(function (v) { return v.qty > 0; }).map(function (v) { return v.size; })).sort(sizeCompare);
+}
+
+// 尺碼範圍：全是數字顯示「110-140」，否則用頓號列出
+function sizeRange(sizes) {
+  if (!sizes.length) return '';
+  const allNum = sizes.every(function (s) { return isFinite(Number(s)); });
+  if (!allNum) return sizes.join('、');
+  return sizes.length === 1 ? sizes[0] : sizes[0] + '-' + sizes[sizes.length - 1];
+}
+
+function priceText(p) {
+  if (!p.minPrice) return '';
+  return '$' + p.minPrice + (p.samePrice ? '' : '起');
+}
+
+function catText(p) {
+  return p.subName && p.subName !== '其他' ? p.subName : (p.mainName || '');
+}
+
+// 沒圖時的色塊：依貨號固定一個顏色
+function placeholder(p, cls) {
+  let h = 0;
+  String(p.id).split('').forEach(function (ch) { h = (h * 31 + ch.charCodeAt(0)) % 360; });
+  return '<span class="ph ' + (cls || '') + '" style="background:hsl(' + h + ' 30% 62%)">' + esc(catText(p) || '商品') + '</span>';
+}
+
+// ===== 列表 =====
+
+function loadList() {
+  show('loadingView');
+  return api({ action: 'products' })
+    .then(function (data) {
+      if (data.maintenance && data.maintenance.on) return showMaint(data.maintenance);
+      if (!data.ok) throw new Error(data.error || '讀取失敗');
+      state.products = data.products || [];
+      state.categories = data.categories || [];
+      state.contact = data.contact || '';
+      state.listLoaded = true;
+      buildFilters();
+      applyFilter();
+      show('listView');
+    })
+    .catch(function (err) {
+      console.error(err);
+      show('errorView');
+    });
+}
+
+function option(value, text) {
+  return '<option value="' + esc(value) + '">' + esc(text) + '</option>';
+}
+
+function buildFilters() {
+  const ps = state.products;
+  const sizes = uniq([].concat.apply([], ps.map(stockSizes))).sort(sizeCompare);
+  $('fSize').innerHTML = option('', '全部尺碼') + sizes.map(function (s) { return option(s, s); }).join('');
+  $('fGender').innerHTML = option('', '全部性別') + option('男', '男') + option('女', '女');
+  // 只列有商品的類別，避免選了卻一件都沒有
+  const mains = state.categories.filter(function (c) {
+    return c.level === '主' && ps.some(function (p) { return p.main === c.code; });
+  });
+  $('fMain').innerHTML = option('', '全部類別') + mains.map(function (c) { return option(c.code, c.name); }).join('');
+  buildSub();
+}
+
+// 次類別跟著主類別；主類別是「全部」時不能選
+function buildSub() {
+  const main = $('fMain').value;
+  const subs = state.categories.filter(function (c) {
+    return c.level === '次' && c.parent === main && state.products.some(function (p) { return p.sub === c.code; });
+  });
+  $('fSub').innerHTML = option('', main ? '全部次類別' : '次類別') + subs.map(function (c) { return option(c.code, c.name); }).join('');
+  $('fSub').disabled = !main;
+}
+
+function filterValues() {
+  return { size: $('fSize').value, gender: $('fGender').value, main: $('fMain').value, sub: $('fSub').value };
+}
+
+function applyFilter() {
+  const f = filterValues();
+  ['fSize', 'fGender', 'fMain', 'fSub'].forEach(function (id) { $(id).classList.toggle('on', !!$(id).value); });
+  const list = state.products.filter(function (p) {
+    if (f.size && !p.variants.some(function (v) { return v.size === f.size && v.qty > 0; })) return false;
+    if (f.gender && p.gender !== f.gender && p.gender !== '中性') return false;
+    if (f.main && p.main !== f.main) return false;
+    if (f.sub && p.sub !== f.sub) return false;
+    return true;
+  });
+  // 全部售完的排最後，其餘維持原順序（貨號由新到舊）
+  state.filtered = list.filter(function (p) { return p.stock > 0; })
+    .concat(list.filter(function (p) { return p.stock <= 0; }));
+  const any = !!(f.size || f.gender || f.main || f.sub);
+  $('countText').textContent = '共 ' + state.filtered.length + ' 款';
+  $('clearBtn').hidden = !any;
+  state.rendered = 0;
+  renderBatch();
+}
+
+function clearFilter() {
+  $('fSize').value = '';
+  $('fGender').value = '';
+  $('fMain').value = '';
+  buildSub();
+  applyFilter();
+}
+
+function renderBatch() {
+  const grid = $('productGrid');
+  if (state.rendered === 0) {
+    grid.innerHTML = '';
+    if (!state.filtered.length) {
+      const any = $('clearBtn').hidden === false;
+      grid.innerHTML = '<div class="empty">' + (any
+        ? '找不到符合的商品，試試放寬條件<br><button type="button" class="btn-main" id="emptyClear">清除條件</button>'
+        : '目前沒有商品，請稍後再來') + '</div>';
+      const b = $('emptyClear');
+      if (b) b.onclick = clearFilter;
+      return;
+    }
+  }
+  const end = Math.min(state.rendered + BATCH, state.filtered.length);
+  const frag = document.createDocumentFragment();
+  for (let i = state.rendered; i < end; i++) frag.appendChild(makeCard(state.filtered[i]));
+  grid.appendChild(frag);
+  state.rendered = end;
+  if (state.rendered < state.filtered.length) setTimeout(renderBatch, 30);
+}
+
+function makeCard(p) {
+  const size = $('fSize').value;
+  const sold = p.stock <= 0;
+  const left = size ? p.variants.filter(function (v) { return v.size === size; })
+    .reduce(function (s, v) { return s + v.qty; }, 0) : 0;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'card' + (sold ? ' soldout' : '');
+  b.dataset.id = p.id;
+  b.innerHTML =
+    '<span class="card-img">' +
+      (p.thumb ? '<img src="' + p.thumb + '" alt="' + esc(p.name) + '" loading="lazy">' : placeholder(p)) +
+      (sold ? '<span class="tag-soldout">已售完</span>' : '') +
+    '</span>' +
+    '<span class="card-info">' +
+      '<span class="card-name">' + esc(p.name || p.id) + '</span>' +
+      '<span class="card-id">' + esc(p.id) + '</span>' +
+      '<span class="card-meta">' + esc([p.gender, catText(p)].filter(Boolean).join('・')) + '</span>' +
+      '<span class="card-size">' + (sold ? '已售完' : '尺碼 ' + esc(sizeRange(stockSizes(p)))) + '</span>' +
+      (size && left > 0 ? '<span class="card-left">' + esc(size) + ' 剩 ' + left + ' 件</span>' : '') +
+      '<span class="card-price">' + esc(priceText(p)) + '</span>' +
+    '</span>';
+  return b;
+}
+
+// ===== 詳情 =====
+
+// 從列表點開：網址改成 ?item=貨號（重新整理會停在這件），手機返回鍵回到列表
+function openFromList(p) {
+  state.savedScroll = window.scrollY;
+  history.pushState({ v: 'detail' }, '', '?item=' + encodeURIComponent(p.id));
+  openDetail(p);
+}
+
+function openDetail(p) {
+  state.current = p;
+  $('dBody').hidden = false;
+  $('dMissing').hidden = true;
+  $('dHeadId').textContent = p.id;
+  $('dName').textContent = p.name || p.id;
+  $('dPrice').textContent = priceText(p);
+  $('dId').textContent = p.id;
+  $('dGender').textContent = p.gender;
+  $('dCat').textContent = [p.mainName, p.subName].filter(Boolean).join(' / ');
+  $('dDesc').textContent = p.desc;
+
+  const canBuy = p.listed && p.stock > 0;
+  const status = !p.listed ? '此商品已下架' : p.stock <= 0 ? '此商品已售完' : '';
+  $('dStatus').textContent = status;
+  $('dStatus').hidden = !status;
+  drawStockList(p, !canBuy);
+
+  drawImages(p);
+  show('detailView');
+  window.scrollTo(0, 0);
+
+  const box = $('orderBox');
+  if (window.Order) window.Order.open(p, canBuy);
+  else box.hidden = true;
+}
+
+// 不能購買時（下架、售完）列出各尺碼庫存，方便客服核對
+function drawStockList(p, visible) {
+  const el = $('dStock');
+  el.hidden = !visible || !p.variants.length;
+  if (el.hidden) return;
+  const colors = uniq(p.variants.map(function (v) { return v.color; }));
+  el.innerHTML = colors.map(function (c) {
+    return '<div><b>' + esc(c) + '</b>' + p.variants.filter(function (v) { return v.color === c; })
+      .map(function (v) { return esc(v.size) + (v.qty > 0 ? ' 剩' + v.qty : ' 售完'); }).join('、') + '</div>';
+  }).join('');
+}
+
+// 圖片：先放縮圖，再讀大圖；有副圖時下方可切換
+function drawImages(p) {
+  const ids = [p.img].concat(p.imgs || []).filter(Boolean);
+  const thumbs = $('dThumbs');
+  thumbs.innerHTML = ids.length > 1 ? ids.map(function (id, i) {
+    return '<button type="button" data-i="' + i + '"' + (i === 0 ? ' class="on"' : '') + '>' + (i + 1) + '</button>';
+  }).join('') : '';
+  thumbs.onclick = function (e) {
+    const b = e.target.closest('button');
+    if (!b) return;
+    thumbs.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    loadImage(ids[Number(b.dataset.i)], Number(b.dataset.i) === 0 ? p.thumb : '');
+  };
+  $('dPh').outerHTML = placeholder(p, 'big').replace('<span', '<div id="dPh"').replace(/<\/span>$/, '</div>');
+  loadImage(ids[0] || '', p.thumb);
+}
+
+function loadImage(fileId, thumb) {
+  const img = $('dImg'), ph = $('dPh'), badge = $('dBadge');
+  const token = ++state.imgToken;
+  const showSrc = function (src) {
+    img.hidden = !src;
+    ph.hidden = !!src;
+    if (src) img.src = src;
+  };
+  showSrc(imgCache[fileId] || thumb || '');
+  badge.hidden = true;
+  if (!fileId || imgCache[fileId]) return;
+  badge.hidden = false;
+  api({ action: 'image', id: fileId })
+    .then(function (res) {
+      if (token !== state.imgToken) return;
+      if (res && res.img) { imgCache[fileId] = res.img; showSrc(res.img); }
+    })
+    .catch(function () {})
+    .then(function () { if (token === state.imgToken) badge.hidden = true; });
+}
+
+// 回到列表
+function goList() {
+  state.current = null;
+  state.imgToken++;
+  if (!state.listLoaded) return loadList();
+  show('listView');
+  window.scrollTo(0, state.savedScroll);
+}
+
+function backToList() {
+  if (history.state && history.state.v === 'detail') {
+    history.back();   // popstate 會回到列表
+  } else {
+    history.replaceState(null, '', location.pathname);
+    goList();
+  }
+}
+
+// ===== ?item= 連結 =====
+
+function openFromLink(id) {
+  show('loadingView');
+  api({ action: 'item', id: id })
+    .then(function (data) {
+      if (data.maintenance && data.maintenance.on) return showMaint(data.maintenance);
+      if (!data.ok) throw new Error(data.error || '讀取失敗');
+      if (data.contact) state.contact = data.contact;
+      if (!data.found) return showMissing('找不到商品 ' + id + '，可能已移除');
+      openDetail(data.product);
+    })
+    .catch(function (err) {
+      console.error(err);
+      show('errorView');
+    });
+}
+
+function showMissing(text) {
+  $('dHeadId').textContent = '';
+  $('dBody').hidden = true;
+  $('dMissing').hidden = false;
+  $('dMissingText').textContent = text;
+  show('detailView');
+}
+
+// order.js 確認庫存後，用最新資料更新列表裡的那件商品
+function updateProduct(p) {
+  const i = state.products.findIndex(function (x) { return x.id === p.id; });
+  if (i !== -1) state.products[i] = p;
+  const j = state.filtered.findIndex(function (x) { return x.id === p.id; });
+  if (j !== -1) state.filtered[j] = p;
+  const old = $('productGrid').querySelector('.card[data-id="' + CSS.escape(p.id) + '"]');
+  if (old) old.replaceWith(makeCard(p));
+  if (state.current && state.current.id === p.id) state.current = p;
+}
+
+// 給 order.js 用的共用工具
+window.Shop = {
+  api: api,
+  esc: esc,
+  toast: toast,
+  itemUrl: itemUrl,
+  sizeCompare: sizeCompare,
+  contact: function () { return state.contact; },
+  updateProduct: updateProduct
+};
+
+// ===== 事件與啟動 =====
+
+$('fSize').onchange = applyFilter;
+$('fGender').onchange = applyFilter;
+$('fMain').onchange = function () { buildSub(); applyFilter(); };
+$('fSub').onchange = applyFilter;
+$('clearBtn').onclick = clearFilter;
+$('retryBtn').onclick = start;
+$('backBtn').onclick = backToList;
+$('dMissingBtn').onclick = backToList;
+$('productGrid').onclick = function (e) {
+  const card = e.target.closest('.card');
+  if (!card) return;
+  const p = state.products.find(function (x) { return x.id === card.dataset.id; });
+  if (p) openFromList(p);
+};
+
+window.addEventListener('popstate', function () {
+  const id = new URLSearchParams(location.search).get('item');
+  if (!id) return goList();
+  const p = state.products.find(function (x) { return x.id === id; });
+  if (p) openDetail(p); else openFromLink(id);
+});
+
+function start() {
+  const id = new URLSearchParams(location.search).get('item');
+  if (id) openFromLink(id.trim());
+  else loadList();
+}
+
+start();

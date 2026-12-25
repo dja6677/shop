@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>天生ㄧ對童裝 - 賣場</title>
+  <meta property="og:title" content="天生ㄧ對童裝 - 賣場">
+  <meta property="og:description" content="按尺碼找童裝，只顯示有庫存的尺碼">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="topbar">天生ㄧ對童裝</header>
+
+  <!-- ── 載入中 ── -->
+  <div class="state" id="loadingView">👕 正在同步店內最新款…</div>
+
+  <!-- ── 讀取失敗 ── -->
+  <div class="state" id="errorView" hidden>
+    <p>讀取失敗，請檢查網路後再試一次</p>
+    <button class="btn-main" type="button" id="retryBtn">重試</button>
+  </div>
+
+  <!-- ── 系統維護 ── -->
+  <div class="state" id="maintView" hidden>
+    <h2>🛠 賣場維護中</h2>
+    <p id="maintEta"></p>
+    <p>請稍後再來，謝謝您！</p>
+  </div>
+
+  <!-- ── 商品列表 ── -->
+  <main id="listView" hidden>
+    <div class="filter-bar">
+      <div class="filters">
+        <select id="fSize" aria-label="尺碼"></select>
+        <select id="fGender" aria-label="性別"></select>
+        <select id="fMain" aria-label="主類別"></select>
+        <select id="fSub" aria-label="次類別"></select>
+      </div>
+      <div class="filter-count">
+        <span id="countText"></span>
+        <button type="button" class="link-btn" id="clearBtn" hidden>清除條件</button>
+      </div>
+    </div>
+    <div class="product-grid" id="productGrid"></div>
+  </main>
+
+  <!-- ── 商品詳情（同一頁切換，不換頁）── -->
+  <section id="detailView" hidden>
+    <div class="detail-head">
+      <button type="button" class="back-btn" id="backBtn">← 返回</button>
+      <span class="detail-head-id" id="dHeadId"></span>
+    </div>
+    <div id="dBody">
+      <div class="detail-img">
+        <img id="dImg" alt="商品圖片">
+        <div class="ph big" id="dPh"></div>
+        <div class="img-badge" id="dBadge" hidden>載入大圖中…</div>
+      </div>
+      <div class="thumbs" id="dThumbs"></div>
+      <div class="detail-status" id="dStatus" hidden></div>
+      <div class="detail-info">
+        <div class="detail-name" id="dName"></div>
+        <div class="detail-price" id="dPrice"></div>
+        <table class="info-table">
+          <tr><td>貨號</td><td id="dId"></td></tr>
+          <tr><td>性別</td><td id="dGender"></td></tr>
+          <tr><td>類別</td><td id="dCat"></td></tr>
+          <tr><td>描述</td><td id="dDesc"></td></tr>
+        </table>
+        <div class="stock-list" id="dStock" hidden></div>
+      </div>
+      <!-- 「我要購買」由 order.js 填入；拿掉 order.js 就整塊不顯示 -->
+      <div class="order-box" id="orderBox" hidden></div>
+    </div>
+    <div class="state" id="dMissing" hidden>
+      <p id="dMissingText"></p>
+      <button class="btn-main" type="button" id="dMissingBtn">看全部商品</button>
+    </div>
+  </section>
+
+  <div id="toast" role="status"></div>
+
+  <script src="shop.js"></script>
+  <!-- 我要購買＋兩步驟下單（獨立模組，刪掉這一行就沒有購買區）-->
+  <script src="order.js"></script>
+</body>
+</html>
