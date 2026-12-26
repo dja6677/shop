@@ -189,6 +189,7 @@ function drawFind() {
   const t = condText(state.f);
   $('condBar').hidden = !t;
   $('condText').textContent = t;
+  if (window.Fav) window.Fav.draw(state.tab === 'fav');
 }
 
 function condText(f) {
@@ -206,7 +207,9 @@ function condText(f) {
 
 function applyFilter() {
   const f = state.f;
-  const list = state.products.filter(function (p) { return match(p, f); });
+  // 收藏分頁：由 fav.js 挑出收藏的商品（最新收藏在前）
+  const list = (state.tab === 'fav' && window.Fav) ? window.Fav.pick(state.products)
+    : state.products.filter(function (p) { return match(p, f); });
   // 全部售完的排最後，其餘維持原順序（貨號由新到舊）
   state.filtered = list.filter(function (p) { return p.stock > 0; })
     .concat(list.filter(function (p) { return p.stock <= 0; }));
@@ -231,6 +234,13 @@ function setTab(tab) {
   if (tab === 'size') {
     // 從分類切過來：清掉分類條件，等客人點尺碼
     if (state.tab !== 'size') { state.tab = 'size'; state.f = EMPTY_F(); applyFilter(); }
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (tab === 'fav') {
+    state.tab = 'fav';
+    state.f = EMPTY_F();
+    applyFilter();
     window.scrollTo(0, 0);
     return;
   }
@@ -336,6 +346,10 @@ function renderBatch() {
   if (state.rendered === 0) {
     grid.innerHTML = '';
     if (!state.filtered.length) {
+      if (state.tab === 'fav') {
+        grid.innerHTML = '<div class="empty">還沒有收藏<br>點商品圖右上角的 ♡ 就能收藏</div>';
+        return;
+      }
       const any = hasCond();
       grid.innerHTML = '<div class="empty">' + (any
         ? '找不到符合的商品，試試放寬條件<br><button type="button" class="btn-main" id="emptyClear">清除條件</button>'
@@ -366,6 +380,7 @@ function makeCard(p) {
     '<span class="card-img">' +
       (p.thumb ? '<img src="' + p.thumb + '" alt="' + esc(p.name) + '" loading="lazy">' : placeholder(p)) +
       (sold ? '<span class="tag-soldout">已售完</span>' : '') +
+      (window.Fav ? window.Fav.heart(p.id) : '') +
     '</span>' +
     '<span class="card-info">' +
       '<span class="card-name">' + esc(p.name || p.id) + '</span>' +
@@ -409,6 +424,7 @@ function openDetail(p, viaLink) {
   drawStockList(p, !canBuy);
 
   drawImages(p);
+  if (window.Fav) window.Fav.detail(p);
   show('detailView');
   window.scrollTo(0, 0);
 
@@ -591,7 +607,10 @@ window.Shop = {
   itemUrl: itemUrl,
   sizeCompare: sizeCompare,
   contact: function () { return state.contact; },
-  updateProduct: updateProduct
+  updateProduct: updateProduct,
+  tab: function () { return state.tab; },
+  // 收藏分頁取消收藏後重畫列表（保留捲動位置）
+  refresh: function () { const y = window.scrollY; applyFilter(); window.scrollTo(0, y); }
 };
 
 // ===== 事件與啟動 =====
