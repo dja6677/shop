@@ -347,7 +347,7 @@ function renderBatch() {
     grid.innerHTML = '';
     if (!state.filtered.length) {
       if (state.tab === 'fav') {
-        grid.innerHTML = '<div class="empty">' + window.Fav.emptyText() + '</div>';
+        grid.innerHTML = '<div class="empty">' + (window.Fav.emptyText ? window.Fav.emptyText() : '還沒有收藏<br>點商品圖右上角的 ♡ 就能收藏') + '</div>';
         return;
       }
       const any = hasCond();
