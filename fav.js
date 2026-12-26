@@ -11,6 +11,7 @@
   let ids = [];          // 收藏的貨號，最新收藏在前
   let canSave = true;    // 存不進瀏覽器時，只在這次瀏覽期間有效
   let gone = 0;          // 收藏了、但目前不在上架清單（下架或已移除）的件數
+  let live = null;       // 目前上架清單的貨號 { id: true }；還沒讀到清單時是 null
 
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || '[]');
@@ -59,7 +60,9 @@
 
   function drawTab() {
     // 按鈕是直排（圖示在上），文字和件數包成同一塊才會在同一行
-    tabBtn.innerHTML = '<span class="ico fav-ico">♥</span><span>收藏' + (ids.length ? ' <span class="fav-n">' + ids.length + '</span>' : '') + '</span>';
+    // 數字只算前台看得到的（下架、已移除的不算）
+    const n = live ? ids.filter(function (id) { return live[id]; }).length : ids.length;
+    tabBtn.innerHTML = '<span class="ico fav-ico">♥</span><span>收藏' + (n ? ' <span class="fav-n">' + n + '</span>' : '') + '</span>';
     if (typeof fitTabs === 'function') fitTabs();
   }
   drawTab();
@@ -115,12 +118,31 @@
       gone = ids.length - list.length;
       return list;
     },
-    draw: function (onFav) {
+    // 列表每次重畫都會呼叫：更新上架清單、分頁數字、收藏頁上方提醒
+    draw: function (onFav, products) {
+      if (products && products.length) {
+        live = {};
+        products.forEach(function (p) { live[p.id] = true; });
+        gone = ids.filter(function (id) { return !live[id]; }).length;
+        drawTab();
+      }
       const msgs = [];
-      if (onFav && gone > 0) msgs.push('有 ' + gone + ' 件收藏的商品已下架，暫時看不到');
+      if (onFav && gone > 0) msgs.push('有 ' + gone + ' 件收藏的商品已下架或移除，暫時看不到 <button type="button" class="fav-clean" id="favClean">移除</button>');
       if (onFav && (inApp || !canSave)) msgs.push('⚠️ 這個瀏覽器關掉後收藏可能會不見，想長期保存請用 Chrome 或 Safari 開啟');
       note.innerHTML = msgs.join('<br>');
       note.hidden = !msgs.length;
+      const b = $('favClean');
+      if (b) b.onclick = function () {
+        // 只移除目前看不到的；重新上架的商品客人要再收藏一次
+        ids = ids.filter(function (id) { return live && live[id]; });
+        save();
+        window.Shop.toast('已移除看不到的收藏');
+        window.Shop.refresh();
+      };
+    },
+    // 收藏頁沒有商品可顯示時的文字
+    emptyText: function () {
+      return gone > 0 ? '收藏的商品目前都看不到<br>（已下架或移除）' : '還沒有收藏<br>點商品圖右上角的 ♡ 就能收藏';
     }
   };
 })();
