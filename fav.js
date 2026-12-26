@@ -60,8 +60,25 @@
   function drawTab() {
     // 按鈕是直排（圖示在上），文字和件數包成同一塊才會在同一行
     tabBtn.innerHTML = '<span class="ico fav-ico">♥</span><span>收藏' + (ids.length ? ' <span class="fav-n">' + ids.length + '</span>' : '') + '</span>';
+    if (typeof fitTabs === 'function') fitTabs();
   }
   drawTab();
+
+  // 4 格塞不下時（Messenger、手機字體放大）一起縮字，直到每格都放得下
+  function fitTabs() {
+    const btns = tabs.querySelectorAll('button');
+    let fs = 1;
+    tabs.style.setProperty('--fs', fs);
+    const over = function () {
+      for (let i = 0; i < btns.length; i++) if (btns[i].scrollWidth > btns[i].clientWidth + 1) return true;
+      return false;
+    };
+    while (fs > 0.6 && over()) { fs -= 0.05; tabs.style.setProperty('--fs', fs.toFixed(2)); }
+  }
+  fitTabs();
+  // 一開始列表還沒顯示（寬度 0），所以用 ResizeObserver：顯示出來、轉向時再算一次
+  if (window.ResizeObserver) new ResizeObserver(function () { fitTabs(); }).observe(tabs);
+  else window.addEventListener('resize', fitTabs);
 
   // 收藏分頁上方的提醒（下架件數、內建瀏覽器）
   const note = document.createElement('div');

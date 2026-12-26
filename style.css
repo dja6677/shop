@@ -149,7 +149,11 @@ button { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* ===== 收藏（fav.js）===== */
-.find-tabs.four { grid-template-columns: 0.75fr 1.3fr 1.2fr 0.95fr; }
+.find-tabs.four { grid-template-columns: 0.7fr 1.3fr 1.25fr 1fr; gap: 5px; }
+/* 4 格時字放不下（Messenger 會放大字）→ fav.js 把 --fs 往下調 */
+.find-tabs.four button { font-size: calc(15px * var(--fs, 1)); }
+.find-tabs.four button.hot { font-size: calc(16px * var(--fs, 1)); }
+.find-tabs.four .ico { font-size: calc(15px * var(--fs, 1)); }
 .find-tabs .fav-n { font-size: 12px; }
 .find-tabs .fav-ico { color: var(--red); }
 .find-tabs button.on .fav-ico { color: #fff; }
