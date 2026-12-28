@@ -208,6 +208,7 @@
       try { await navigator.clipboard.writeText(text()); copied = true; } catch (e3) { copied = legacyCopy(text()); }
     }
     btn.disabled = false;
+    if (copied) document.dispatchEvent(new CustomEvent('shop:copy'));   // 瀏覽統計（stat.js）用，沒有那個模組也不影響
     msg.textContent = copied ? '已複製 ✓ 請按下方「私訊客服」' : '無法自動複製：請長按上方內容，全選後複製';
   }
 
