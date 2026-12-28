@@ -130,12 +130,13 @@ function loadList() {
 }
 
 // ===== 找商品：全部｜按尺碼找｜按分類找（2026-12-26）=====
-// 條件 state.f：size 一個尺碼；genders、mains、subs 可複選（空＝全部）
+// 條件 state.f：size 一個尺碼；genders、ages（年齡段，只在按分類找）、mains、subs 可複選（空＝全部）
 // 次類別只限制它自己的主類別：勾了「下著＞長褲」，下著只出長褲，其他勾選的主類別不受影響
 
-const EMPTY_F = function () { return { size: '', genders: [], mains: [], subs: [] }; };
+const EMPTY_F = function () { return { size: '', genders: [], ages: [], mains: [], subs: [] }; };
 state.tab = 'all';
 state.f = EMPTY_F();
+const AGES = ['小中童', '中大童', '大童'];
 let sheet = null;   // 勾選視窗：{ mode: 'size'｜'cat', d: 草稿條件 }
 
 function catName(code) {
@@ -150,6 +151,7 @@ function match(p, f) {
   if (f.size && !isClothes(p)) return false;
   if (f.size && !p.variants.some(function (v) { return v.size === f.size && v.qty > 0; })) return false;
   if (f.genders.length && f.genders.indexOf(p.gender) === -1 && p.gender !== '中性') return false;
+  if (f.ages && f.ages.length && f.ages.indexOf(p.age) === -1) return false;
   if (f.mains.length && f.mains.indexOf(p.main) === -1) return false;
   const mySubs = f.subs.filter(function (s) { return subParent(s) === p.main; });
   if (mySubs.length && mySubs.indexOf(p.sub) === -1) return false;
@@ -196,6 +198,7 @@ function condText(f) {
   const parts = [];
   if (f.size) parts.push(f.size);
   if (f.genders.length) parts.push(f.genders.join('、'));
+  if (f.ages && f.ages.length) parts.push(f.ages.join('、'));
   const cats = [];
   f.mains.forEach(function (m) {
     const subs = f.subs.filter(function (s) { return subParent(s) === m; });
@@ -221,7 +224,7 @@ function applyFilter() {
 
 function hasCond() {
   const f = state.f;
-  return !!(f.size || f.genders.length || f.mains.length || f.subs.length);
+  return !!(f.size || f.genders.length || (f.ages && f.ages.length) || f.mains.length || f.subs.length);
 }
 
 function setTab(tab) {
@@ -254,7 +257,7 @@ function clearFilter() { setTab('all'); }
 function openSheet(mode, size) {
   const base = (mode === state.tab) ? state.f : EMPTY_F();
   const d = JSON.parse(JSON.stringify(base));
-  if (mode === 'size') { d.size = size || d.size; d.subs = []; }
+  if (mode === 'size') { d.size = size || d.size; d.subs = []; d.ages = []; }
   else d.size = '';
   sheet = { mode: mode, d: d };
   drawSheet();
@@ -275,7 +278,7 @@ function chip(attr, value, text, on, disabled) {
 function drawSheet() {
   const d = sheet.d, isSize = sheet.mode === 'size';
   // 只列有商品的類別；按尺碼找時只看這個尺碼有貨的
-  const pool = state.products.filter(function (p) { return match(p, { size: d.size, genders: [], mains: [], subs: [] }); });
+  const pool = state.products.filter(function (p) { return match(p, { size: d.size, genders: [], ages: [], mains: [], subs: [] }); });
   const mains = state.categories.filter(function (c) {
     return c.level === '主' && pool.some(function (p) { return p.main === c.code; });
   });
@@ -283,6 +286,12 @@ function drawSheet() {
   let h = '';
   h += '<div class="sheet-lbl">性別 <small>（不選＝全部；中性商品都會出現）</small></div><div class="chips">' +
     ['男', '女'].map(function (g) { return chip('data-g', g, g, d.genders.indexOf(g) !== -1); }).join('') + '</div>';
+  if (!isSize) {
+    // 年齡段：只列有商品的（2026-12-28）
+    const ages = AGES.filter(function (a) { return pool.some(function (p) { return p.age === a; }); });
+    if (ages.length) h += '<div class="sheet-lbl">年齡段 <small>（可複選，不選＝全部）</small></div><div class="chips">' +
+      ages.map(function (a) { return chip('data-a', a, a, d.ages.indexOf(a) !== -1); }).join('') + '</div>';
+  }
   h += '<div class="sheet-lbl">類別 <small>（可複選，不選＝全部）</small></div><div class="chips">' +
     mains.map(function (c) { return chip('data-m', c.code, c.name, d.mains.indexOf(c.code) !== -1); }).join('') + '</div>';
   if (!isSize) {
@@ -295,7 +304,7 @@ function drawSheet() {
         subs.map(function (c) { return chip('data-s', c.code, c.name, d.subs.indexOf(c.code) !== -1); }).join('') + '</div>';
     });
   }
-  $('sheetTitle').textContent = isSize ? d.size + ' 有 ' + countOf({ size: d.size, genders: [], mains: [], subs: [] }) + ' 款，要再縮小範圍嗎？' : '按分類找';
+  $('sheetTitle').textContent = isSize ? d.size + ' 有 ' + countOf({ size: d.size, genders: [], ages: [], mains: [], subs: [] }) + ' 款，要再縮小範圍嗎？' : '按分類找';
   $('sheetBody').innerHTML = h;
   const go = $('sheetGo');
   go.disabled = n === 0;
@@ -312,6 +321,7 @@ $('sheetBody').addEventListener('click', function (e) {
   if (!b || !sheet) return;
   const d = sheet.d;
   if (b.dataset.g) toggle(d.genders, b.dataset.g);
+  else if (b.dataset.a) toggle(d.ages, b.dataset.a);
   else if (b.dataset.m) {
     toggle(d.mains, b.dataset.m);
     // 取消主類別時，一併取消它底下的次類別
@@ -385,7 +395,7 @@ function makeCard(p) {
     '<span class="card-info">' +
       '<span class="card-name">' + esc(p.name || p.id) + '</span>' +
       '<span class="card-id">' + esc(p.id) + '</span>' +
-      '<span class="card-meta">' + esc([p.gender, catText(p)].filter(Boolean).join('・')) + '</span>' +
+      '<span class="card-meta">' + esc([p.gender, p.age, catText(p)].filter(Boolean).join('・')) + '</span>' +
       '<span class="card-size">' + (sold ? '已售完' : '尺碼 ' + esc(sizeRange(stockSizes(p)))) + '</span>' +
       (size && left > 0 ? '<span class="card-left">' + esc(size) + ' 剩 ' + left + ' 件</span>' : '') +
       '<span class="card-price">' + esc(priceText(p)) + '</span>' +
@@ -414,6 +424,8 @@ function openDetail(p, viaLink) {
   $('dPrice').textContent = priceText(p);
   $('dId').textContent = p.id;
   $('dGender').textContent = p.gender;
+  $('dAge').textContent = p.age || '';
+  $('dAgeRow').hidden = !p.age;
   $('dCat').textContent = [p.mainName, p.subName].filter(Boolean).join(' / ');
   $('dDesc').textContent = p.desc;
 
