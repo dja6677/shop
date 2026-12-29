@@ -42,6 +42,14 @@ button { cursor: pointer; }
 .size-btns button.on small { color: #fff; }
 .size-note { background: #fff7d6; border: 1px solid #f0d27a; color: #6b5300; border-radius: 10px; padding: 9px 12px; margin: 2px 0 8px; font-size: 14px; line-height: 1.5; }
 .size-tip { font-size: 13px; color: var(--mut); margin: 2px 0 6px; }
+.find-tabs button.soon::after { content: '即將推出'; position: absolute; top: 2px; right: 3px; font-size: 9px; line-height: 1; padding: 2px 4px; border-radius: 6px; background: #f0a020; color: #fff; font-weight: bold; }
+.size-intro { background: #fff; border: 2px dashed #f0b04a; border-radius: 14px; padding: 14px 14px 12px; margin: 2px 0 10px; line-height: 1.65; font-size: 15px; color: #444; }
+.size-intro p { margin: 4px 0; }
+.size-intro .si-title { font-size: 19px; font-weight: bold; color: var(--red); margin-bottom: 4px; }
+.size-intro .si-tag { margin-left: 6px; font-size: 12px; vertical-align: 2px; padding: 2px 7px; border-radius: 8px; background: #f0a020; color: #fff; }
+.size-intro .si-soon { color: #a05a00; font-weight: bold; }
+.size-intro .si-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.size-intro .si-btns button { flex: 1 1 140px; min-height: 44px; }
 /* 勾選視窗 */
 .sheet-mask { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
 .sheet { width: 100%; max-width: 560px; max-height: 88vh; display: flex; flex-direction: column; background: #fff; border-radius: 18px 18px 0 0; padding: 14px 14px 16px; }
@@ -164,3 +172,5 @@ button { cursor: pointer; }
 .gallery .fav-btn { right: 10px; top: 10px; width: 42px; height: 42px; line-height: 42px; font-size: 24px; border: 0; padding: 0; z-index: 2; }
 .fav-note { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: #fff8e1; color: #8a6d00; font-size: 13px; line-height: 1.6; }
 .fav-clean { margin-left: 6px; padding: 2px 10px; border: 1px solid #c9a227; border-radius: 12px; background: #fff; color: #8a6d00; font-size: 13px; font-weight: bold; }
+.size-intro .si-btns button { margin-top: 0; padding: 10px 12px; font-size: 15px; }
+.size-intro .btn-sub { border: 2px solid var(--red); border-radius: 24px; background: #fff; color: var(--red); font-weight: bold; }

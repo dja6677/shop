@@ -119,6 +119,7 @@ function loadList() {
       state.categories = data.categories || [];
       state.contact = data.contact || '';
       state.sizeNote = data.sizeNote || '';
+      state.sizePreview = !!data.sizePreview;
       state.listLoaded = true;
       buildFilters();
       applyFilter();
@@ -176,6 +177,17 @@ function buildFilters() {
 }
 
 function drawSizePad() {
+  // 系統參數「按尺碼預告」打勾：只顯示功能簡介（盤點中，暫不開放）
+  if (state.sizePreview) {
+    $('sizePad').innerHTML = '<div class="size-intro">' +
+      '<div class="si-title">📏 按尺碼找<span class="si-tag">開發中</span></div>' +
+      '<p>例如要找 <b>150、男童、上衣</b>：</p>' +
+      '<p>選「150」→ 勾「男」「上衣」→ 全站符合的款式一次列出，不用一件一件點進去看有沒有這個尺碼。</p>' +
+      '<p class="si-soon">目前正在盤點庫存，近期完工，敬請關注！</p>' +
+      '<div class="si-btns"><button type="button" class="btn-main" data-go="cat">🗂 先用「按分類找」</button>' +
+      '<button type="button" class="btn-sub" data-go="all">看全部商品</button></div></div>';
+    return;
+  }
   const f0 = EMPTY_F();
   const sizes = clothesSizes();
   if (!sizes.length) {   // 例如盤點初期還沒有已貼標的商品
@@ -197,6 +209,7 @@ function drawFind() {
   // 分類視窗開著時，上方先亮「按分類找」；按取消就回原分頁
   const showTab = (sheet && sheet.mode === 'cat') ? 'cat' : state.tab;
   document.querySelectorAll('#findTabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === showTab); });
+  document.querySelector('#findTabs [data-tab="size"]').classList.toggle('soon', !!state.sizePreview);
   $('sizePad').hidden = state.tab !== 'size';
   $('sizePad').querySelectorAll('[data-size]').forEach(function (b) { b.classList.toggle('on', b.dataset.size === state.f.size); });
   const t = condText(state.f);
@@ -222,7 +235,8 @@ function condText(f) {
 function applyFilter() {
   const f = state.f;
   // 收藏分頁：由 fav.js 挑出收藏的商品（最新收藏在前）
-  const list = (state.tab === 'fav' && window.Fav) ? window.Fav.pick(state.products)
+  const preview = state.tab === 'size' && state.sizePreview;   // 預告中：按尺碼分頁不列商品
+  const list = preview ? [] : (state.tab === 'fav' && window.Fav) ? window.Fav.pick(state.products)
     : state.products.filter(function (p) {
       // 按尺碼分頁還沒選尺碼、又有「按尺碼通知」時：只列已貼標、有貨的童裝（不列全部）
       if (state.tab === 'size' && !f.size && state.sizeNote) return isClothes(p) && p.stock > 0;
@@ -231,7 +245,7 @@ function applyFilter() {
   // 全部售完的排最後，其餘維持原順序（貨號由新到舊）
   state.filtered = list.filter(function (p) { return p.stock > 0; })
     .concat(list.filter(function (p) { return p.stock <= 0; }));
-  $('countText').textContent = '共 ' + state.filtered.length + ' 款';
+  $('countText').textContent = preview ? '' : '共 ' + state.filtered.length + ' 款';
   drawFind();
   state.rendered = 0;
   renderBatch();
@@ -363,6 +377,8 @@ $('findTabs').addEventListener('click', function (e) {
   if (b) setTab(b.dataset.tab);
 });
 $('sizePad').addEventListener('click', function (e) {
+  const g = e.target.closest('[data-go]');
+  if (g) { setTab(g.dataset.go); return; }
   const b = e.target.closest('[data-size]');
   if (b) openSheet('size', b.dataset.size);
 });
@@ -373,6 +389,7 @@ function renderBatch() {
   if (state.rendered === 0) {
     grid.innerHTML = '';
     if (!state.filtered.length) {
+      if (state.tab === 'size' && state.sizePreview) return;   // 簡介已在上方
       if (state.tab === 'fav') {
         grid.innerHTML = '<div class="empty">' + (window.Fav.emptyText ? window.Fav.emptyText() : '還沒有收藏<br>點商品圖右上角的 ♡ 就能收藏') + '</div>';
         return;
