@@ -118,6 +118,7 @@ function loadList() {
       state.products = data.products || [];
       state.categories = data.categories || [];
       state.contact = data.contact || '';
+      state.sizeNote = data.sizeNote || '';
       state.listLoaded = true;
       buildFilters();
       applyFilter();
@@ -145,7 +146,8 @@ function catName(code) {
 }
 
 // 按尺碼找只看童裝：主類別「其他」（鞋、配件、帽子…）不列入（2026-12-26）
-function isClothes(p) { return p.mainName !== '其他'; }
+// 系統參數「按尺碼通知」有字時，只列已貼標（數量已盤點）的商品（2026-12-29）
+function isClothes(p) { return p.mainName !== '其他' && (!state.sizeNote || p.labeled); }
 
 function match(p, f) {
   if (f.size && !isClothes(p)) return false;
@@ -175,8 +177,15 @@ function buildFilters() {
 
 function drawSizePad() {
   const f0 = EMPTY_F();
-  $('sizePad').innerHTML = '<div class="size-tip">點尺碼，只看這個尺碼還有貨的童裝</div><div class="size-btns">' +
-    clothesSizes().map(function (s) {
+  const sizes = clothesSizes();
+  if (!sizes.length) {   // 例如盤點初期還沒有已貼標的商品
+    $('sizePad').innerHTML = (state.sizeNote ? '<div class="size-note">' + esc(state.sizeNote) + '</div>' : '') +
+      '<div class="size-tip">目前沒有可依尺碼查詢的商品</div>';
+    return;
+  }
+  $('sizePad').innerHTML = (state.sizeNote ? '<div class="size-note">' + esc(state.sizeNote) + '</div>' : '') +
+    '<div class="size-tip">點尺碼，只看這個尺碼還有貨的童裝</div><div class="size-btns">' +
+    sizes.map(function (s) {
       f0.size = s;
       return '<button type="button" data-size="' + esc(s) + '"' + (state.f.size === s ? ' class="on"' : '') + '>' +
         esc(s) + '<small>' + countOf(f0) + ' 款</small></button>';

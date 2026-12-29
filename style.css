@@ -39,6 +39,7 @@ button { cursor: pointer; }
 .size-btns button small { display: block; font-size: 11px; font-weight: normal; color: var(--mut); }
 .size-btns button.on { border-color: var(--red); background: var(--red); color: #fff; }
 .size-btns button.on small { color: #fff; }
+.size-note { background: #fff7d6; border: 1px solid #f0d27a; color: #6b5300; border-radius: 10px; padding: 9px 12px; margin: 2px 0 8px; font-size: 14px; line-height: 1.5; }
 .size-tip { font-size: 13px; color: var(--mut); margin: 2px 0 6px; }
 /* 勾選視窗 */
 .sheet-mask { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
