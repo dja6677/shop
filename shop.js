@@ -221,7 +221,11 @@ function applyFilter() {
   const f = state.f;
   // 收藏分頁：由 fav.js 挑出收藏的商品（最新收藏在前）
   const list = (state.tab === 'fav' && window.Fav) ? window.Fav.pick(state.products)
-    : state.products.filter(function (p) { return match(p, f); });
+    : state.products.filter(function (p) {
+      // 按尺碼分頁還沒選尺碼、又有「按尺碼通知」時：只列已貼標、有貨的童裝（不列全部）
+      if (state.tab === 'size' && !f.size && state.sizeNote) return isClothes(p) && p.stock > 0;
+      return match(p, f);
+    });
   // 全部售完的排最後，其餘維持原順序（貨號由新到舊）
   state.filtered = list.filter(function (p) { return p.stock > 0; })
     .concat(list.filter(function (p) { return p.stock <= 0; }));
