@@ -432,9 +432,9 @@ function makeCard(p) {
       '<span class="card-meta">' + esc([p.gender, p.age, catText(p)].filter(Boolean).join('・')) + '</span>' +
       '<span class="card-size">' + (sold ? '已售完' : '尺碼 ' + esc(sizeRange(stockSizes(p)))) + '</span>' +
       (size && left > 0 ? '<span class="card-left">' + esc(size) + ' 剩 ' + left + ' 件</span>' : '') +
-      // 價格列右側「🛒 選購」：整張卡片本來就能點，這顆只是讓客人知道點這裡買；售完不顯示
+      // 價格列右側「選購」：整張卡片本來就能點，這顆只是讓客人知道點這裡買；售完不顯示
       '<span class="card-buyrow"><span class="card-price">' + esc(priceText(p)) + '</span>' +
-        (sold ? '' : '<span class="card-buy">🛒 選購</span>') + '</span>' +
+        (sold ? '' : '<span class="card-buy">選購</span>') + '</span>' +
     '</span>';
   return b;
 }
