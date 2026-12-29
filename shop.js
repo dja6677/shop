@@ -194,7 +194,9 @@ function drawSizePad() {
 
 // 上方分頁、條件列、尺碼按鈕的顯示
 function drawFind() {
-  document.querySelectorAll('#findTabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === state.tab); });
+  // 分類視窗開著時，上方先亮「按分類找」；按取消就回原分頁
+  const showTab = (sheet && sheet.mode === 'cat') ? 'cat' : state.tab;
+  document.querySelectorAll('#findTabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === showTab); });
   $('sizePad').hidden = state.tab !== 'size';
   $('sizePad').querySelectorAll('[data-size]').forEach(function (b) { b.classList.toggle('on', b.dataset.size === state.f.size); });
   const t = condText(state.f);
@@ -276,12 +278,14 @@ function openSheet(mode, size) {
   drawSheet();
   $('sheetMask').hidden = false;
   document.body.style.overflow = 'hidden';
+  drawFind();
 }
 
 function closeSheet() {
   sheet = null;
   $('sheetMask').hidden = true;
   document.body.style.overflow = '';
+  drawFind();
 }
 
 function chip(attr, value, text, on, disabled) {
