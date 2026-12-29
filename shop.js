@@ -121,6 +121,7 @@ function loadList() {
       state.sizeNote = data.sizeNote || '';
       state.sizePreview = !!data.sizePreview;
       state.listLoaded = true;
+      document.dispatchEvent(new CustomEvent('shop:data', { detail: data }));   // 給獨立模組（quiz.js）用，沒有模組也不影響
       buildFilters();
       applyFilter();
       show('listView');
